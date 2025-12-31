@@ -97,74 +97,106 @@ func _process(delta: float) -> void:
 func _setup_js_bridge() -> void:
 	# This will be called from JavaScript when auth token is available
 	if js_bridge_available:
+		print("[Network] Setting up JavaScript bridge...")
+		
+		# Create callbacks first
+		var token_callback = JavaScriptBridge.create_callback(_on_js_auth_token)
+		var url_callback = JavaScriptBridge.create_callback(_on_js_server_url)
+		
+		# Store callbacks to prevent garbage collection
+		set_meta("token_callback", token_callback)
+		set_meta("url_callback", url_callback)
+		
+		# Assign callbacks to window object
+		var window = JavaScriptBridge.get_interface("window")
+		window.godotSetAuthToken = token_callback
+		window.godotSetServerUrl = url_callback
+		
+		# Create the bridge object that wraps the callbacks
 		var js_code = """
+		console.log('[Godot] Creating GodotGameBridge...');
 		window.GodotGameBridge = {
 			setAuthToken: function(token) {
+				console.log('[Godot] setAuthToken called with token');
 				if (window.godotSetAuthToken) {
 					window.godotSetAuthToken(token);
+				} else {
+					console.error('[Godot] godotSetAuthToken not defined!');
 				}
 			},
 			setServerUrl: function(url) {
+				console.log('[Godot] setServerUrl called with:', url);
 				if (window.godotSetServerUrl) {
 					window.godotSetServerUrl(url);
+				} else {
+					console.error('[Godot] godotSetServerUrl not defined!');
 				}
 			}
 		};
+		console.log('[Godot] GodotGameBridge ready');
 		"""
 		JavaScriptBridge.eval(js_code)
-		
-		# Create callback for JavaScript to call
-		var callback = JavaScriptBridge.create_callback(_on_js_auth_token)
-		JavaScriptBridge.get_interface("window").godotSetAuthToken = callback
-		
-		var url_callback = JavaScriptBridge.create_callback(_on_js_server_url)
-		JavaScriptBridge.get_interface("window").godotSetServerUrl = url_callback
+		print("[Network] JavaScript bridge setup complete")
 
 
 func _on_js_auth_token(args: Array) -> void:
+	print("[Network] _on_js_auth_token called with args: ", args)
 	if args.size() > 0:
 		auth_token = str(args[0])
-		print("Received auth token from JavaScript")
+		print("[Network] Received auth token from JavaScript (length: ", auth_token.length(), ")")
 		# Auto-connect if we have server URL
 		if server_url != "":
+			print("[Network] Server URL already set, connecting...")
 			connect_to_server(server_url)
+		else:
+			print("[Network] Waiting for server URL...")
 
 
 func _on_js_server_url(args: Array) -> void:
+	print("[Network] _on_js_server_url called with args: ", args)
 	if args.size() > 0:
 		server_url = str(args[0])
-		print("Received server URL: ", server_url)
+		print("[Network] Received server URL: ", server_url)
 		# Auto-connect if we have auth token
 		if auth_token != "":
+			print("[Network] Auth token already set, connecting...")
 			connect_to_server(server_url)
+		else:
+			print("[Network] Waiting for auth token...")
 
 
 func connect_to_server(url: String) -> void:
 	server_url = url
-	print("Connecting to server: ", url)
+	print("[Network] Connecting to server: ", url)
+	print("[Network] Auth token present: ", auth_token != "", " (length: ", auth_token.length(), ")")
 	
 	# Reset state
 	is_connected = false
 	has_joined = false
 	
+	# Create a fresh socket for each connection attempt
+	socket = WebSocketPeer.new()
+	
 	# Set headers before connecting (Godot 4.5+ API)
 	if auth_token != "":
 		socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + auth_token])
+		print("[Network] Set Authorization header")
 	
 	# For secure connections, pass TLS options; for ws:// pass null
 	var tls_options: TLSOptions = null
 	if url.begins_with("wss://"):
 		tls_options = TLSOptions.client()
+		print("[Network] Using TLS for secure connection")
 	
 	var err = socket.connect_to_url(url, tls_options)
 	if err != OK:
-		print("Failed to connect: ", err)
+		print("[Network] Failed to connect, error code: ", err)
 		reconnect_timer = reconnect_delay
 		connection_pending = false
 		return
 	
 	connection_pending = true
-	print("Connection pending...")
+	print("[Network] Connection pending...")
 
 
 func disconnect_from_server() -> void:

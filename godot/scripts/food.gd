@@ -19,9 +19,12 @@ func _ready() -> void:
 	base_position = position
 	bob_offset = randf() * TAU  # Random start phase
 	
-	# Set up collision
+	# Set up collision - food is detectable but doesn't detect anything
 	collision_layer = 8  # Food layer
 	collision_mask = 0
+	# Use set_deferred to avoid "Can't change this state while flushing queries" in web builds
+	set_deferred("monitoring", false)  # Food doesn't need to detect anything
+	set_deferred("monitorable", true)  # But it needs to be detectable by snakes
 	
 	_update_visual()
 

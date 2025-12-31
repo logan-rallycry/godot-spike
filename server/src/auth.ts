@@ -4,6 +4,11 @@ import jwt from 'jsonwebtoken';
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
+// Log once on startup (without exposing the actual secret)
+if (!process.env.JWT_SECRET) {
+  console.log('[Auth] Warning: JWT_SECRET not set, using default (not secure for production)');
+}
+
 export interface TokenPayload {
   userId: string;
   isGuest: boolean;

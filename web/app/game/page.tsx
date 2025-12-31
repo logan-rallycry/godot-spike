@@ -50,32 +50,51 @@ export default function GamePage() {
 
   // Pass auth token to Godot when iframe loads
   const handleIframeLoad = useCallback(() => {
+    console.log("[GamePage] iframe loaded, gameToken:", !!gameToken);
     if (iframeRef.current && gameToken) {
       // Use /ws path for raw WebSocket (not Socket.IO)
       const baseUrl =
         process.env.NEXT_PUBLIC_GAME_SERVER_URL || "ws://localhost:3001";
       const serverUrl = baseUrl.endsWith("/ws") ? baseUrl : `${baseUrl}/ws`;
+      console.log("[GamePage] Server URL:", serverUrl);
 
       // Retry multiple times as Godot may take a moment to initialize the bridge
       const tryPassToken = (attempts: number) => {
+        console.log(`[GamePage] Attempt ${11 - attempts} to pass token...`);
         if (attempts <= 0) {
-          console.log("Could not pass token to Godot after retries");
+          console.error(
+            "[GamePage] Could not pass token to Godot after retries"
+          );
           return;
         }
 
         try {
           const iframe = iframeRef.current;
           if (iframe?.contentWindow) {
+            console.log("[GamePage] iframe.contentWindow available");
             const bridge = (iframe.contentWindow as any).GodotGameBridge;
+            console.log("[GamePage] GodotGameBridge:", bridge);
             if (bridge && typeof bridge.setAuthToken === "function") {
-              console.log("Passing auth token and server URL to Godot");
+              console.log(
+                "[GamePage] Calling bridge.setAuthToken and bridge.setServerUrl"
+              );
               bridge.setAuthToken(gameToken.token);
               bridge.setServerUrl(serverUrl);
+              console.log(
+                "[GamePage] Token and URL passed to Godot successfully"
+              );
               return;
+            } else {
+              console.log(
+                "[GamePage] Bridge not ready yet, bridge:",
+                typeof bridge
+              );
             }
+          } else {
+            console.log("[GamePage] iframe.contentWindow not available");
           }
         } catch (e) {
-          // Cross-origin or not ready yet
+          console.error("[GamePage] Error accessing iframe:", e);
         }
 
         // Retry after delay
@@ -83,6 +102,7 @@ export default function GamePage() {
       };
 
       // Start trying after initial delay
+      console.log("[GamePage] Will start trying to pass token in 2 seconds...");
       setTimeout(() => tryPassToken(10), 2000);
     }
   }, [gameToken]);
@@ -124,7 +144,7 @@ export default function GamePage() {
       <header className="h-14 flex-shrink-0 bg-snake-darker/90 border-b border-snake-accent/20 flex items-center justify-between px-4 backdrop-blur-sm z-10">
         <div className="flex items-center gap-4">
           <h1 className="font-display text-xl text-snake-accent tracking-wider">
-            SLITHER
+            SPIKE-GODOT
           </h1>
           <span className="text-gray-500 text-sm font-body">
             Playing as:{" "}

@@ -1,19 +1,20 @@
-import express from 'express';
-import cors from 'cors';
-import { createServer } from 'http';
-import { Server as SocketIOServer } from 'socket.io';
-import { WebSocketServer, WebSocket } from 'ws';
-import { verifyToken, extractTokenFromHeader, TokenPayload } from './auth';
-import { GameManager } from './game/GameManager';
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import { createServer } from "http";
+import { Server as SocketIOServer } from "socket.io";
+import { WebSocketServer, WebSocket } from "ws";
+import { verifyToken, extractTokenFromHeader, TokenPayload } from "./auth";
+import { GameManager } from "./game/GameManager";
 import {
   ClientMessage,
   ServerMessage,
   WelcomeMessage,
   PlayerJoinedMessage,
   PlayerLeftMessage,
-} from './game/types';
+} from "./game/types";
 
-const PORT = parseInt(process.env.PORT || '3001', 10);
+const PORT = parseInt(process.env.PORT || "3001", 10);
 const TICK_RATE = 20; // 20 updates per second
 const TICK_INTERVAL = 1000 / TICK_RATE;
 
@@ -41,21 +42,21 @@ const clients = new Map<string, ConnectedClient>();
 // ==================== HTTP Endpoints ====================
 
 // Health check endpoint (for Cloud Run wake-up)
-app.get('/health', (req, res) => {
+app.get("/health", (req, res) => {
   res.json({
-    status: 'ok',
+    status: "ok",
     players: gameManager.getPlayerCount(),
     uptime: process.uptime(),
   });
 });
 
 // Ping endpoint for keeping Cloud Run alive
-app.get('/ping', (req, res) => {
+app.get("/ping", (req, res) => {
   res.json({ pong: Date.now() });
 });
 
 // Game stats
-app.get('/stats', (req, res) => {
+app.get("/stats", (req, res) => {
   res.json({
     players: gameManager.getPlayerCount(),
     worldSize: gameManager.worldSize,
@@ -66,22 +67,22 @@ app.get('/stats', (req, res) => {
 
 const io = new SocketIOServer(httpServer, {
   cors: {
-    origin: process.env.CORS_ORIGIN || '*',
-    methods: ['GET', 'POST'],
+    origin: process.env.CORS_ORIGIN || "*",
+    methods: ["GET", "POST"],
   },
-  path: '/socket.io',
+  path: "/socket.io",
 });
 
-io.on('connection', (socket) => {
-  console.log('Socket.IO client connected:', socket.id);
-  
+io.on("connection", (socket) => {
+  console.log("Socket.IO client connected:", socket.id);
+
   let clientAuth: TokenPayload | null = null;
   let playerId: string | null = null;
 
-  socket.on('player:join', (data: { token: string }) => {
+  socket.on("player:join", (data: { token: string }) => {
     const auth = verifyToken(data.token);
     if (!auth) {
-      socket.emit('error', { message: 'Invalid token' });
+      socket.emit("error", { message: "Invalid token" });
       socket.disconnect();
       return;
     }
@@ -106,27 +107,29 @@ io.on('connection', (socket) => {
 
     // Send welcome message
     const welcome: WelcomeMessage = {
-      type: 'welcome',
+      type: "welcome",
       playerId,
       worldSize: gameManager.worldSize,
     };
-    socket.emit('welcome', welcome);
+    socket.emit("welcome", welcome);
 
     // Notify other players
     const joinedMsg: PlayerJoinedMessage = {
-      type: 'player:joined',
+      type: "player:joined",
       id: playerId,
       x: player.position.x,
       y: player.position.y,
       hue: player.hue,
       name: player.name,
     };
-    socket.broadcast.emit('player:joined', joinedMsg);
+    socket.broadcast.emit("player:joined", joinedMsg);
 
-    console.log(`Player joined: ${playerId} (${auth.isGuest ? 'guest' : 'discord'})`);
+    console.log(
+      `Player joined: ${playerId} (${auth.isGuest ? "guest" : "discord"})`
+    );
   });
 
-  socket.on('player:input', (data) => {
+  socket.on("player:input", (data) => {
     if (!playerId) return;
     gameManager.updatePlayerInput(
       playerId,
@@ -139,37 +142,37 @@ io.on('connection', (socket) => {
     );
   });
 
-  socket.on('player:spawn', (data) => {
+  socket.on("player:spawn", (data) => {
     if (!playerId) return;
     gameManager.spawnPlayerAt(playerId, data.x, data.y, data.hue);
   });
 
-  socket.on('food:eaten', (data) => {
+  socket.on("food:eaten", (data) => {
     if (!playerId) return;
     gameManager.eatFood(data.foodId, playerId);
   });
 
-  socket.on('player:died', () => {
+  socket.on("player:died", () => {
     if (!playerId) return;
     const deathMsg = gameManager.playerDied(playerId);
     if (deathMsg) {
-      io.emit('player:died', deathMsg);
+      io.emit("player:died", deathMsg);
       broadcastToWS(deathMsg);
     }
   });
 
-  socket.on('disconnect', () => {
+  socket.on("disconnect", () => {
     if (playerId) {
       gameManager.removePlayer(playerId);
       clients.delete(playerId);
-      
+
       const leftMsg: PlayerLeftMessage = {
-        type: 'player:left',
+        type: "player:left",
         id: playerId,
       };
-      socket.broadcast.emit('player:left', leftMsg);
+      socket.broadcast.emit("player:left", leftMsg);
       broadcastToWS(leftMsg);
-      
+
       console.log(`Player left: ${playerId}`);
     }
   });
@@ -180,21 +183,22 @@ io.on('connection', (socket) => {
 
 const wss = new WebSocketServer({ noServer: true });
 
-wss.on('connection', (ws, request) => {
-  console.log('WebSocket client connected');
-  
+wss.on("connection", (ws, request) => {
   let clientAuth: TokenPayload | null = null;
   let playerId: string | null = null;
 
-  ws.on('message', (data) => {
+  ws.on("message", (data) => {
     try {
-      const message: ClientMessage = JSON.parse(data.toString());
-      
+      const rawData = data.toString();
+      const message: ClientMessage = JSON.parse(rawData);
+
       switch (message.type) {
-        case 'player:join': {
+        case "player:join": {
           const auth = verifyToken(message.token);
           if (!auth) {
-            ws.send(JSON.stringify({ type: 'error', message: 'Invalid token' }));
+            ws.send(
+              JSON.stringify({ type: "error", message: "Invalid token" })
+            );
             ws.close();
             return;
           }
@@ -216,14 +220,14 @@ wss.on('connection', (ws, request) => {
           });
 
           const welcome: WelcomeMessage = {
-            type: 'welcome',
+            type: "welcome",
             playerId,
             worldSize: gameManager.worldSize,
           };
           ws.send(JSON.stringify(welcome));
 
           const joinedMsg: PlayerJoinedMessage = {
-            type: 'player:joined',
+            type: "player:joined",
             id: playerId,
             x: player.position.x,
             y: player.position.y,
@@ -231,12 +235,12 @@ wss.on('connection', (ws, request) => {
             name: player.name,
           };
           broadcastToOthers(playerId, joinedMsg);
-          
+
           console.log(`Player joined (WS): ${playerId}`);
           break;
         }
 
-        case 'player:input': {
+        case "player:input": {
           if (!playerId) return;
           gameManager.updatePlayerInput(
             playerId,
@@ -250,19 +254,24 @@ wss.on('connection', (ws, request) => {
           break;
         }
 
-        case 'player:spawn': {
+        case "player:spawn": {
           if (!playerId) return;
-          gameManager.spawnPlayerAt(playerId, message.x, message.y, message.hue);
+          gameManager.spawnPlayerAt(
+            playerId,
+            message.x,
+            message.y,
+            message.hue
+          );
           break;
         }
 
-        case 'food:eaten': {
+        case "food:eaten": {
           if (!playerId) return;
           gameManager.eatFood(message.foodId, playerId);
           break;
         }
 
-        case 'player:died': {
+        case "player:died": {
           if (!playerId) return;
           const deathMsg = gameManager.playerDied(playerId);
           if (deathMsg) {
@@ -272,43 +281,43 @@ wss.on('connection', (ws, request) => {
         }
       }
     } catch (error) {
-      console.error('Error processing WebSocket message:', error);
+      console.error("Error processing WebSocket message:", error);
     }
   });
 
-  ws.on('close', () => {
+  ws.on("close", () => {
     if (playerId) {
       gameManager.removePlayer(playerId);
       clients.delete(playerId);
-      
+
       const leftMsg: PlayerLeftMessage = {
-        type: 'player:left',
+        type: "player:left",
         id: playerId,
       };
       broadcastToAll(leftMsg);
-      
+
       console.log(`Player left (WS): ${playerId}`);
     }
   });
 
-  ws.on('error', (error) => {
-    console.error('WebSocket error:', error);
+  ws.on("error", (error) => {
+    console.error("WebSocket error:", error);
   });
 });
 
 // Handle WebSocket upgrade for raw WS connections
-httpServer.on('upgrade', (request, socket, head) => {
-  const pathname = request.url || '';
-  
+httpServer.on("upgrade", (request, socket, head) => {
+  const pathname = request.url || "";
+
   // Socket.IO handles its own upgrades
-  if (pathname.startsWith('/socket.io')) {
+  if (pathname.startsWith("/socket.io")) {
     return;
   }
-  
+
   // Handle raw WebSocket on /ws path
-  if (pathname.startsWith('/ws')) {
+  if (pathname.startsWith("/ws")) {
     wss.handleUpgrade(request, socket, head, (ws) => {
-      wss.emit('connection', ws, request);
+      wss.emit("connection", ws, request);
     });
   } else {
     socket.destroy();
@@ -319,10 +328,10 @@ httpServer.on('upgrade', (request, socket, head) => {
 
 function broadcastToAll(message: ServerMessage): void {
   const data = JSON.stringify(message);
-  
+
   // Socket.IO clients
   io.emit(message.type, message);
-  
+
   // Raw WebSocket clients
   for (const client of clients.values()) {
     if (!client.isSocketIO && client.socket.readyState === WebSocket.OPEN) {
@@ -333,10 +342,10 @@ function broadcastToAll(message: ServerMessage): void {
 
 function broadcastToOthers(excludeId: string, message: ServerMessage): void {
   const data = JSON.stringify(message);
-  
+
   for (const [id, client] of clients) {
     if (id === excludeId) continue;
-    
+
     if (client.isSocketIO) {
       client.socket.emit(message.type, message);
     } else if (client.socket.readyState === WebSocket.OPEN) {
@@ -347,7 +356,7 @@ function broadcastToOthers(excludeId: string, message: ServerMessage): void {
 
 function broadcastToWS(message: ServerMessage): void {
   const data = JSON.stringify(message);
-  
+
   for (const client of clients.values()) {
     if (!client.isSocketIO && client.socket.readyState === WebSocket.OPEN) {
       client.socket.send(data);
@@ -362,7 +371,7 @@ setInterval(() => {
   if (foodSpawn) {
     broadcastToAll(foodSpawn);
   }
-  
+
   // Broadcast state to all clients
   const state = gameManager.getState();
   broadcastToAll(state);

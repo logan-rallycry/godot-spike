@@ -232,6 +232,9 @@ func _on_game_state_received(state: Dictionary) -> void:
 			elif players[id] and is_instance_valid(players[id]):
 				players[id].set_target_position(Vector2(pdata.x, pdata.y))
 				players[id].set_direction(Vector2(pdata.dx, pdata.dy))
+				# Sync segment count from server
+				if pdata.has("segments"):
+					players[id].set_segment_count(pdata.segments)
 	
 	# Sync food
 	if state.has("food"):

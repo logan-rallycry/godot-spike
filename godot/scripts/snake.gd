@@ -39,7 +39,12 @@ var interpolation_speed: float = 15.0
 
 
 func _ready() -> void:
-	# Set up collision
+	# Set up head collision to detect food (layer 8) and other snake segments (layer 4)
+	head.collision_layer = 1  # Head is on layer 1
+	head.collision_mask = 8 | 4  # Detect food (8) and remote segments (4)
+	# Use set_deferred to avoid "Can't change this state while flushing queries" in web builds
+	head.set_deferred("monitoring", true)  # Enable detection of other areas
+	head.set_deferred("monitorable", true)  # Allow other areas to detect this
 	head.area_entered.connect(_on_head_area_entered)
 	
 	# Initial segments
@@ -158,15 +163,27 @@ func _remove_segment() -> void:
 		segment.queue_free()
 
 
+func set_segment_count(count: int) -> void:
+	# Sync segment count with server state (for remote players)
+	var current = segments.size()
+	if count > current:
+		for i in range(count - current):
+			_add_segment()
+	elif count < current:
+		for i in range(current - count):
+			_remove_segment()
+
+
 func _setup_segment_collision(segment: Node2D) -> void:
 	# Local player's segments are on layer 2
-	# Remote player's segments are on layer 3
+	# Remote player's segments are on layer 4
+	# Use set_deferred to avoid "Can't change this state while flushing queries" in web builds
 	if is_local_player:
-		segment.collision_layer = 2
-		segment.collision_mask = 0
+		segment.set_deferred("collision_layer", 2)
+		segment.set_deferred("collision_mask", 0)
 	else:
-		segment.collision_layer = 4
-		segment.collision_mask = 0
+		segment.set_deferred("collision_layer", 4)
+		segment.set_deferred("collision_mask", 0)
 
 
 func _update_colors() -> void:
@@ -212,17 +229,14 @@ func grow(amount: int = 1) -> void:
 
 
 func _on_head_area_entered(area: Area2D) -> void:
+	if not is_local_player:
+		return  # Only local player processes collisions
+	
 	# Check for food
 	if area.is_in_group("food"):
-		var food_id = area.food_id if area.has_method("get") else ""
-		if area.has_meta("food_id"):
-			food_id = area.get_meta("food_id")
-		elif "food_id" in area:
-			food_id = area.food_id
-		
-		var value = 1
-		if "value" in area:
-			value = area.value
+		print("Snake eating food: ", area.food_id)
+		var food_id = area.food_id
+		var value = area.value if "value" in area else 1
 		
 		grow(value)
 		food_eaten.emit(food_id)
@@ -232,6 +246,7 @@ func _on_head_area_entered(area: Area2D) -> void:
 	if area.is_in_group("segment"):
 		# Don't collide with own segments
 		if area.get_parent() != self:
+			print("Snake collided with segment!")
 			_die()
 
 
