@@ -1,0 +1,3 @@
+# This directory will contain the Godot web export
+# Run Godot export to populate this folder:
+# godot --headless --export-release "Web" ../web/public/game/index.html

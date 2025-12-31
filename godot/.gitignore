@@ -1,0 +1,15 @@
+# Godot 4+ specific ignores
+.godot/
+
+# Godot-specific ignores
+*.import
+export_presets.cfg.bak
+
+# Imported translations (for .csv files)
+*.translation
+
+# Export output (we export to web/public/game/)
+# *.html
+# *.js
+# *.wasm
+# *.pck

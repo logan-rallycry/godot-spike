@@ -1,0 +1,16 @@
+{
+  "name": "spike-godot",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "web",
+    "server"
+  ],
+  "scripts": {
+    "dev": "yarn workspace web dev",
+    "dev:server": "yarn workspace server dev",
+    "build": "yarn workspace web build && yarn workspace server build",
+    "start": "yarn workspace web start"
+  },
+  "packageManager": "yarn@1.22.22"
+}
