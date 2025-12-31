@@ -4,6 +4,7 @@ extends Node
 
 signal connected
 signal disconnected
+signal welcome_received(my_player_id: String)
 signal player_joined(id: String, pos: Vector2, color: Color)
 signal player_left(id: String)
 signal game_state_received(state: Dictionary)
@@ -13,6 +14,8 @@ signal player_died(id: String, food_drops: Array)
 var socket: WebSocketPeer = WebSocketPeer.new()
 var server_url: String = ""
 var is_connected: bool = false
+var connection_pending: bool = false
+var has_joined: bool = false
 var reconnect_timer: float = 0.0
 var reconnect_delay: float = 3.0
 
@@ -33,11 +36,15 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		js_bridge_available = true
 		_setup_js_bridge()
+	else:
+		# Auto-connect in editor/desktop mode for development
+		print("Running in editor mode - auto-connecting to local server")
+		call_deferred("_auto_connect_dev")
 
 
 func _process(delta: float) -> void:
-	if not is_connected:
-		# Reconnection logic
+	# Reconnection logic when disconnected
+	if not is_connected and not connection_pending:
 		if server_url != "" and reconnect_timer > 0:
 			reconnect_timer -= delta
 			if reconnect_timer <= 0:
@@ -49,7 +56,19 @@ func _process(delta: float) -> void:
 	var state = socket.get_ready_state()
 	
 	match state:
+		WebSocketPeer.STATE_CONNECTING:
+			pass  # Wait for connection
+		
 		WebSocketPeer.STATE_OPEN:
+			if not is_connected:
+				# Just connected!
+				is_connected = true
+				connection_pending = false
+				print("WebSocket connected!")
+				connected.emit()
+				# Send join message with auth token
+				_send_join_message()
+			
 			# Process incoming messages
 			while socket.get_available_packet_count() > 0:
 				var packet = socket.get_packet()
@@ -65,11 +84,14 @@ func _process(delta: float) -> void:
 			pass
 		
 		WebSocketPeer.STATE_CLOSED:
-			var code = socket.get_close_code()
-			print("WebSocket closed with code: ", code)
-			is_connected = false
-			disconnected.emit()
-			reconnect_timer = reconnect_delay
+			if is_connected or connection_pending:
+				var code = socket.get_close_code()
+				print("WebSocket closed with code: ", code)
+				is_connected = false
+				connection_pending = false
+				has_joined = false
+				disconnected.emit()
+				reconnect_timer = reconnect_delay
 
 
 func _setup_js_bridge() -> void:
@@ -121,18 +143,28 @@ func connect_to_server(url: String) -> void:
 	server_url = url
 	print("Connecting to server: ", url)
 	
-	var headers = PackedStringArray()
-	if auth_token != "":
-		headers.append("Authorization: Bearer " + auth_token)
+	# Reset state
+	is_connected = false
+	has_joined = false
 	
-	var err = socket.connect_to_url(url, TLSOptions.client(), headers)
+	# Set headers before connecting (Godot 4.5+ API)
+	if auth_token != "":
+		socket.handshake_headers = PackedStringArray(["Authorization: Bearer " + auth_token])
+	
+	# For secure connections, pass TLS options; for ws:// pass null
+	var tls_options: TLSOptions = null
+	if url.begins_with("wss://"):
+		tls_options = TLSOptions.client()
+	
+	var err = socket.connect_to_url(url, tls_options)
 	if err != OK:
 		print("Failed to connect: ", err)
 		reconnect_timer = reconnect_delay
+		connection_pending = false
 		return
 	
-	is_connected = true
-	connected.emit()
+	connection_pending = true
+	print("Connection pending...")
 
 
 func disconnect_from_server() -> void:
@@ -159,6 +191,7 @@ func _handle_message(message: String) -> void:
 		"welcome":
 			player_id = data.get("playerId", "")
 			print("Connected as player: ", player_id)
+			welcome_received.emit(player_id)
 		
 		"player:joined":
 			var pos = Vector2(data.get("x", 0), data.get("y", 0))
@@ -185,6 +218,18 @@ func _send_message(data: Dictionary) -> void:
 	
 	var message = JSON.stringify(data)
 	socket.send_text(message)
+
+
+func _send_join_message() -> void:
+	if has_joined:
+		return
+	
+	print("Sending join message with token: ", auth_token.substr(0, 20) + "...")
+	_send_message({
+		"type": "player:join",
+		"token": auth_token
+	})
+	has_joined = true
 
 
 func _send_player_state() -> void:
@@ -228,3 +273,10 @@ func send_player_died() -> void:
 func debug_connect(url: String, token: String = "") -> void:
 	auth_token = token
 	connect_to_server(url)
+
+
+# Auto-connect for development (editor mode)
+func _auto_connect_dev() -> void:
+	# Use a guest token for dev mode
+	auth_token = "dev_guest_" + str(randi())
+	connect_to_server("ws://localhost:3001/ws")

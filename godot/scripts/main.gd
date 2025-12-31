@@ -38,6 +38,7 @@ func _ready() -> void:
 	# Connect network signals
 	network.connected.connect(_on_network_connected)
 	network.disconnected.connect(_on_network_disconnected)
+	network.welcome_received.connect(_on_welcome_received)
 	network.player_joined.connect(_on_player_joined)
 	network.player_left.connect(_on_player_left)
 	network.game_state_received.connect(_on_game_state_received)
@@ -176,6 +177,11 @@ func _on_network_connected() -> void:
 	connection_status.modulate = Color.GREEN
 
 
+func _on_welcome_received(my_player_id: String) -> void:
+	player_id = my_player_id
+	print("Main: My player ID is ", player_id)
+
+
 func _on_network_disconnected() -> void:
 	is_multiplayer = false
 	connection_status.text = "Offline"
@@ -189,6 +195,10 @@ func _on_network_disconnected() -> void:
 
 
 func _on_player_joined(id: String, pos: Vector2, color: Color) -> void:
+	# Skip if this is our own player
+	if id == player_id:
+		return
+	
 	if players.has(id):
 		return
 	
@@ -199,6 +209,7 @@ func _on_player_joined(id: String, pos: Vector2, color: Color) -> void:
 	snake.world_bounds = WORLD_SIZE
 	snakes_container.add_child(snake)
 	players[id] = snake
+	print("Remote player joined: ", id)
 
 
 func _on_player_left(id: String) -> void:

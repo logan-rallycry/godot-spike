@@ -31,7 +31,7 @@ export default function Home() {
   const handleGuestPlay = async () => {
     setIsLoading(true);
     const deviceId = getDeviceId();
-    await signIn('credentials', {
+    await signIn('guest', {
       deviceId,
       callbackUrl: '/game',
     });

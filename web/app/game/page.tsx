@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useSession, signOut } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useSession, signOut } from "next-auth/react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useRef, useCallback } from "react";
 
 interface GameToken {
   token: string;
@@ -21,28 +21,28 @@ export default function GamePage() {
 
   // Redirect if not authenticated
   useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.push('/');
+    if (status === "unauthenticated") {
+      router.push("/");
     }
   }, [status, router]);
 
   // Fetch game token
   useEffect(() => {
-    if (status === 'authenticated') {
+    if (status === "authenticated") {
       fetchGameToken();
     }
   }, [status]);
 
   const fetchGameToken = async () => {
     try {
-      const response = await fetch('/api/game-token');
+      const response = await fetch("/api/game-token");
       if (!response.ok) {
-        throw new Error('Failed to get game token');
+        throw new Error("Failed to get game token");
       }
       const data = await response.json();
       setGameToken(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setIsLoading(false);
     }
@@ -51,29 +51,47 @@ export default function GamePage() {
   // Pass auth token to Godot when iframe loads
   const handleIframeLoad = useCallback(() => {
     if (iframeRef.current && gameToken) {
-      const serverUrl = process.env.NEXT_PUBLIC_GAME_SERVER_URL || 'ws://localhost:3001';
-      
-      // Wait a bit for Godot to initialize, then pass the token
-      setTimeout(() => {
+      // Use /ws path for raw WebSocket (not Socket.IO)
+      const baseUrl =
+        process.env.NEXT_PUBLIC_GAME_SERVER_URL || "ws://localhost:3001";
+      const serverUrl = baseUrl.endsWith("/ws") ? baseUrl : `${baseUrl}/ws`;
+
+      // Retry multiple times as Godot may take a moment to initialize the bridge
+      const tryPassToken = (attempts: number) => {
+        if (attempts <= 0) {
+          console.log("Could not pass token to Godot after retries");
+          return;
+        }
+
         try {
           const iframe = iframeRef.current;
           if (iframe?.contentWindow) {
-            // Call the Godot bridge functions
-            (iframe.contentWindow as any).GodotGameBridge?.setAuthToken(gameToken.token);
-            (iframe.contentWindow as any).GodotGameBridge?.setServerUrl(serverUrl);
+            const bridge = (iframe.contentWindow as any).GodotGameBridge;
+            if (bridge && typeof bridge.setAuthToken === "function") {
+              console.log("Passing auth token and server URL to Godot");
+              bridge.setAuthToken(gameToken.token);
+              bridge.setServerUrl(serverUrl);
+              return;
+            }
           }
         } catch (e) {
-          console.log('Could not pass token to Godot (expected if game not loaded yet)');
+          // Cross-origin or not ready yet
         }
-      }, 2000);
+
+        // Retry after delay
+        setTimeout(() => tryPassToken(attempts - 1), 1000);
+      };
+
+      // Start trying after initial delay
+      setTimeout(() => tryPassToken(10), 2000);
     }
   }, [gameToken]);
 
   const handleLogout = async () => {
-    await signOut({ callbackUrl: '/' });
+    await signOut({ callbackUrl: "/" });
   };
 
-  if (status === 'loading' || isLoading) {
+  if (status === "loading" || isLoading) {
     return (
       <main className="min-h-screen snake-bg grid-overlay flex items-center justify-center">
         <div className="text-center">
@@ -90,7 +108,7 @@ export default function GamePage() {
         <div className="text-center">
           <p className="text-red-500 mb-4">{error}</p>
           <button
-            onClick={() => router.push('/')}
+            onClick={() => router.push("/")}
             className="btn-glow px-6 py-3 rounded-lg font-display text-snake-accent"
           >
             Back to Home
@@ -101,20 +119,27 @@ export default function GamePage() {
   }
 
   return (
-    <main className="min-h-screen flex flex-col">
+    <main className="h-screen flex flex-col overflow-hidden">
       {/* Header */}
-      <header className="h-14 bg-snake-darker/90 border-b border-snake-accent/20 flex items-center justify-between px-4 backdrop-blur-sm z-10">
+      <header className="h-14 flex-shrink-0 bg-snake-darker/90 border-b border-snake-accent/20 flex items-center justify-between px-4 backdrop-blur-sm z-10">
         <div className="flex items-center gap-4">
-          <h1 className="font-display text-xl text-snake-accent tracking-wider">SLITHER</h1>
+          <h1 className="font-display text-xl text-snake-accent tracking-wider">
+            SLITHER
+          </h1>
           <span className="text-gray-500 text-sm font-body">
-            Playing as: <span className="text-white">{gameToken?.name || session?.user?.name}</span>
-            {gameToken?.isGuest && <span className="text-yellow-500 ml-2">(Guest)</span>}
+            Playing as:{" "}
+            <span className="text-white">
+              {gameToken?.name || session?.user?.name}
+            </span>
+            {gameToken?.isGuest && (
+              <span className="text-yellow-500 ml-2">(Guest)</span>
+            )}
           </span>
         </div>
         <div className="flex items-center gap-4">
           {gameToken?.isGuest && (
             <button
-              onClick={() => router.push('/')}
+              onClick={() => router.push("/")}
               className="text-sm text-snake-accent hover:text-snake-glow transition-colors font-body"
             >
               Login to save progress
@@ -130,7 +155,7 @@ export default function GamePage() {
       </header>
 
       {/* Game Container */}
-      <div className="flex-1 relative">
+      <div className="flex-1 relative min-h-0">
         <div className="absolute inset-0 game-container">
           <iframe
             ref={iframeRef}
@@ -143,7 +168,9 @@ export default function GamePage() {
 
         {/* Side panel - Leaderboard (can be implemented later) */}
         <div className="absolute top-4 right-4 w-48 leaderboard rounded-lg p-4 hidden md:block">
-          <h2 className="font-display text-sm text-snake-accent mb-3 tracking-wide">LEADERBOARD</h2>
+          <h2 className="font-display text-sm text-snake-accent mb-3 tracking-wide">
+            LEADERBOARD
+          </h2>
           <div className="space-y-2">
             <p className="text-gray-500 text-xs font-body">Coming soon...</p>
           </div>
@@ -151,8 +178,12 @@ export default function GamePage() {
 
         {/* Controls hint */}
         <div className="absolute bottom-4 left-4 text-xs text-gray-500 font-body hidden md:block">
-          <p>Move: <span className="text-gray-400">Mouse</span></p>
-          <p>Boost: <span className="text-gray-400">Click / Space</span></p>
+          <p>
+            Move: <span className="text-gray-400">Mouse</span>
+          </p>
+          <p>
+            Boost: <span className="text-gray-400">Click / Space</span>
+          </p>
         </div>
       </div>
     </main>

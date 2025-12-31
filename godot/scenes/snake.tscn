@@ -1,6 +1,9 @@
-[gd_scene load_steps=2 format=3 uid="uid://snake_scene"]
+[gd_scene load_steps=3 format=3 uid="uid://snake_scene"]
 
 [ext_resource type="Script" path="res://scripts/snake.gd" id="1_snake"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_head"]
+radius = 20.0
 
 [node name="Snake" type="Node2D"]
 script = ExtResource("1_snake")
@@ -11,6 +14,3 @@ script = ExtResource("1_snake")
 shape = SubResource("CircleShape2D_head")
 
 [node name="Sprite" type="Sprite2D" parent="Head"]
-
-[sub_resource type="CircleShape2D" id="CircleShape2D_head"]
-radius = 20.0

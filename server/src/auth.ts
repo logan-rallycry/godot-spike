@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 
 // JWT secret should match the one used by the Next.js app
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+const IS_DEV = process.env.NODE_ENV !== 'production';
 
 export interface TokenPayload {
   userId: string;
@@ -11,6 +12,17 @@ export interface TokenPayload {
 }
 
 export function verifyToken(token: string): TokenPayload | null {
+  // Allow dev tokens in development mode (from Godot editor)
+  if (IS_DEV && token.startsWith('dev_guest_')) {
+    console.log('Allowing dev guest token:', token);
+    return {
+      userId: token,
+      isGuest: true,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 86400,
+    };
+  }
+
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as TokenPayload;
     return decoded;
